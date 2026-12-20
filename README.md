@@ -71,31 +71,75 @@ Full end-to-end session: **5/5 services UP on Eureka, 0 error in logs.**
 
 ## Screenshots
 
-All captures are in [`docs/screenshots/`](docs/screenshots/).
+All captures are in [`docs/screenshots/`](docs/screenshots/). Each one is explained, then shown.
 
-| # | Capture | What it shows |
-| :-: | :--- | :--- |
-| 01 | **Eureka dashboard** | All 5 services registered and UP in the registry |
-| 02 | **Swagger — customer-service** | Generated API docs for the customers endpoints |
-| 03 | **Swagger — ebank-service** | Generated API docs for the bank accounts endpoints |
-| 04 | **Feign enrichment** | `/accounts` response where each account carries its customer (name, email) fetched via Feign |
-| 05 | **Circuit Breaker fallback** | Same endpoint returning HTTP 200 with `"Not Available"` while customer-service is down |
-| 06 | **Gateway routing** | Requests proxied through `:8888` (200) and unknown route rejected (404) |
-| 07 | **MCP tools** | Handshake with both MCP servers and the 6 exposed tools with their results |
-| 08 | **AI agent response** | `GET /chat` answering with real data from the microservices |
-| 09 | **Telegram conversation** | Live chat: user question → bot answer with customers and accounts data |
-| 10 | **Discord conversation** | `#ebank-tp` channel with the bot's live answer |
+**01 — Eureka dashboard:** all 5 services registered and UP in the registry.
 
 ![Eureka — 5 services UP](docs/screenshots/01-eureka-5-services.png)
+
+**02 — Swagger UI on customer-service (`:8056`):** generated API docs for the customers endpoints.
+
 ![Swagger customer-service](docs/screenshots/02-swagger-customer-8056.png)
+
+**03 — Swagger UI on ebank-service (`:8053`):** generated API docs for the bank accounts endpoints.
+
 ![Swagger ebank-service](docs/screenshots/03-swagger-ebank-8053.png)
+
+**04 — Feign enrichment:** `/accounts` returns each account carrying its `customer` object (name, email) fetched live from customer-service.
+
 ![Feign enrichment](docs/screenshots/04-feign-enriched.png)
+
+**05 — Circuit Breaker fallback:** with customer-service stopped, the same endpoint answers HTTP 200 with `"Not Available"` instead of crashing.
+
 ![Circuit Breaker fallback](docs/screenshots/05-circuit-breaker-fallback.png)
+
+**06 — Gateway routing:** requests proxied through `:8888` return 200, while an unknown route is rejected with 404.
+
 ![Gateway routing](docs/screenshots/06-gateway-routes.png)
+
+**07 — MCP tools:** SSE handshake with both MCP servers and the 6 exposed tools with their real results.
+
 ![MCP tools](docs/screenshots/07-mcp-tools.png)
+
+**08 — AI agent response:** `GET /chat` answering a question with data pulled live from the microservices.
+
 ![AI agent response](docs/screenshots/08-chat-response.png)
+
+**09 — Telegram conversation:** live chat — user question → bot answer built from customers and accounts data.
+
 ![Telegram conversation](docs/screenshots/09-telegram-reply.png)
+
+**10 — Discord conversation:** the `#ebank-tp` channel with the bot's live answer.
+
 ![Discord conversation](docs/screenshots/10-discord-reply.png)
+
+**11 — Eureka after the new features:** the registry now shows the 5 services including `OPERATION-SERVICE`, all UP.
+
+![Eureka — 5 services UP with operation-service](docs/screenshots/11-eureka-5-services-up.png)
+
+**12 — Keycloak realm `ebank-realm`:** the admin console lists both users, `admin1` and `user1`.
+
+![Keycloak realm users](docs/screenshots/12-keycloak-realm-users.png)
+
+**13 — Swagger UI on operation-service (`:8086`):** the 5 generated endpoints — debit, credit, transfer and history.
+
+![Swagger operation-service](docs/screenshots/13-swagger-operation-service.png)
+
+**14 — Security, no token:** `GET /ebank-service/accounts` through the gateway without a JWT is rejected with **401 Unauthorized**.
+
+![401 without token](docs/screenshots/14-401-no-token.png)
+
+**15 — Security, token user1:** the password grant against `ebank-realm` returns **HTTP 200** with a valid `access_token` (role `USER`).
+
+![Token user1](docs/screenshots/15-token-user1.png)
+
+**16 — Security, with token:** the very same request with `Authorization: Bearer <token>` returns **HTTP 200** and the 15 accounts enriched with their customer.
+
+![Accounts with token](docs/screenshots/16-accounts-with-token.png)
+
+**17 — Operations history:** the account history records the `DEBIT` 100, `CREDIT` 500 and `TRANSFER` 200 — balances really moved (14579.38 → 14779.38 and 5488.81 → 5688.81).
+
+![Operations history](docs/screenshots/17-operations-history.png)
 
 
 ---
