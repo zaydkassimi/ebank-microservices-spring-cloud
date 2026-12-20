@@ -1,55 +1,40 @@
 package net.zaydkassimi.ebank_service.service;
 
-import net.zaydkassimi.ebank_service.clients.CustomerRestClient;
+import net.zaydkassimi.ebank_service.dto.AccountRequestDTO;
+import net.zaydkassimi.ebank_service.dto.AccountResponseDTO;
 import net.zaydkassimi.ebank_service.entities.BankAccount;
-import net.zaydkassimi.ebank_service.model.Customer;
-import net.zaydkassimi.ebank_service.repository.BankAccountRepository;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Service;
 
-import java.util.Date;
 import java.util.List;
-import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class EBankService {
-    private final BankAccountRepository accountRepository;
-    private final CustomerRestClient customerRestClient;
 
-    public EBankService(BankAccountRepository accountRepository, CustomerRestClient customerRestClient) {
-        this.accountRepository = accountRepository;
-        this.customerRestClient = customerRestClient;
+    private final AccountService accountService;
+
+    public EBankService(AccountService accountService) {
+        this.accountService = accountService;
     }
 
     @Tool(description = "Get all bank accounts")
-    public List<BankAccount> getAllBankAccounts() {
-        List<BankAccount> bankAccounts = accountRepository.findAll();
-        bankAccounts.forEach(acc -> {
-            acc.setCustomer(customerRestClient.getCustomerById(acc.getCustomerId()));
-        });
-        return bankAccounts;
+    public List<AccountResponseDTO> getAllBankAccounts() {
+        return accountService.getAllAccounts();
     }
 
     @Tool(description = "Get bank account by ID")
-    public BankAccount getBankAccountById(@ToolParam(description = "The bank account ID") String id) {
-        BankAccount bankAccount = accountRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Account not found"));
-        Customer customer = customerRestClient.getCustomerById(bankAccount.getCustomerId());
-        bankAccount.setCustomer(customer);
-        return bankAccount;
+    public AccountResponseDTO getBankAccountById(@ToolParam(description = "The bank account ID") String id) {
+        return accountService.getAccountById(id);
     }
 
     @Tool(description = "Save a new bank account with balance, type, and customerId")
-    public BankAccount save(@ToolParam(description = "BankAccount object with balance, type, and customerId") BankAccount bankAccount) {
-        try {
-            Customer customer = customerRestClient.getCustomerById(bankAccount.getCustomerId());
-            bankAccount.setId(UUID.randomUUID().toString());
-            bankAccount.setCreatedAt(new Date());
-            bankAccount.setCustomer(customer);
-            return accountRepository.save(bankAccount);
-        } catch (Exception e) {
-            throw new RuntimeException(e.getMessage());
-        }
+    public AccountResponseDTO save(@ToolParam(description = "BankAccount object with balance, type, and customerId") BankAccount bankAccount) {
+        return accountService.saveAccount(AccountRequestDTO.builder()
+                .balance(bankAccount.getBalance())
+                .type(bankAccount.getType())
+                .customerId(bankAccount.getCustomerId())
+                .build());
     }
 }

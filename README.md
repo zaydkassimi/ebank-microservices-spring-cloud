@@ -13,6 +13,8 @@ Distributed banking application built with **Spring Boot 3.4.2**, **Spring Cloud
 | **E-Bank** | `ebank-service` | `8053` | Bank accounts · OpenFeign → customer-service · Circuit Breaker · MCP server |
 | **Gateway** | `gateway-service` | `8888` | Reactive API Gateway with Eureka-based routing |
 | **Bot** | `ebank-bot` | `8058` | Spring AI agent over MCP → REST + Telegram + Discord |
+| **Operation** | `operation-service` | `8086` | Debit, credit, transfer, history · OpenFeign → ebank-service |
+| **Keycloak** | Docker | `8080` | OAuth2 / OIDC authorization server, realm `ebank-realm` |
 
 **Stack:** Java 17 · Spring Boot · Spring Cloud (Eureka, OpenFeign, Gateway, Resilience4j) · Spring AI + MCP · Spring Data JPA / H2 · SpringDoc Swagger · Telegram Bots · JDA (Discord) · Maven
 
@@ -94,3 +96,74 @@ All captures are in [`docs/screenshots/`](docs/screenshots/).
 ![AI agent response](docs/screenshots/08-chat-response.png)
 ![Telegram conversation](docs/screenshots/09-telegram-reply.png)
 ![Discord conversation](docs/screenshots/10-discord-reply.png)
+
+
+---
+
+## Suite du projet (Parties I, II et III)
+
+### Partie I — Communication synchrone OpenFeign
+
+- `BankAccount` carries `customerId` (Long), enriched at read time with the customer fetched from customer-service.
+- DTOs in `ebank-service/.../dto` : `AccountRequestDTO`, `AccountResponseDTO` (with `customerId` and `customer`), `CustomerResponseDTO` (`id`, `name`, `email`).
+- `AccountMapper` converts between entity and DTOs (`fromAccount`, `fromAccountRequestDTO`).
+- `feign/CustomerRestClient` : `@FeignClient(name = "CUSTOMER-SERVICE")`, `GET /customers/{id}`, protected by Resilience4j Circuit Breaker with the `getDefaultCustomer` fallback ("Not Available").
+- `AccountService` / `AccountServiceImpl` : `getAccountById` enriches the account with its customer via Feign. New endpoints `PUT /accounts/{id}/debit?amount=` and `PUT /accounts/{id}/credit?amount=` update the balance (insufficient balance is rejected).
+
+### Partie II — operation-service (port 8086)
+
+New micro-service `operation-service` (Spring Web, Spring Data JPA, H2 `operation-db`, Lombok, Eureka client, OpenFeign, Actuator, SpringDoc), registered in Eureka as `OPERATION-SERVICE`.
+
+- Entities : `OperationType` (`DEBIT`, `CREDIT`, `TRANSFER`), `TransactionOperation` (`id`, `operationDate`, `amount`, `description`, `type`, `accountId`, `destinationAccountId`). Account ids are String UUIDs, as in the existing ebank-service.
+- DTOs : `TransferRequest`, `DebitRequest`, `CreditRequest`, `OperationResponseDTO`, local `AccountResponseDTO`.
+- `TransactionOperationRepository extends JpaRepository<TransactionOperation, Long>` with `findByAccountId`.
+- `feign/AccountRestClient` : `@FeignClient(name = "EBANK-SERVICE")` with `GET /accounts/{id}`, `PUT /accounts/{id}/debit`, `PUT /accounts/{id}/credit`.
+- `OperationService` / `OperationServiceImpl` : debit and transfer check the balance first (`Insufficient balance`), then update the real balances through Feign and save the operation.
+- REST endpoints :
+
+| Method | Endpoint | Role |
+| :--- | :--- | :--- |
+| POST | `/operations/debit/{accountId}?amount=&description=` | Debit an account |
+| POST | `/operations/credit/{accountId}?amount=&description=` | Credit an account |
+| POST | `/operations/transfer/{clientId}` | Transfer between two accounts (JSON `TransferRequest`) |
+| GET | `/operations/account/{accountId}` | History of an account |
+| GET | `/operations/{id}` | One operation |
+
+### Partie III — Sécurité Keycloak (OAuth2 / OIDC / JWT)
+
+- Keycloak 23.0.1 in Docker, realm `ebank-realm`, client `ebank-client`, roles `USER` and `ADMIN`, users `user1` (USER) and `admin1` (ADMIN), password `1234`. The realm is imported automatically from `keycloak/ebank-realm.json` :
+
+```bash
+docker compose up -d
+# equivalent to the course command:
+# docker run -p 8080:8080 -e KEYCLOAK_ADMIN=admin -e KEYCLOAK_ADMIN_PASSWORD=admin quay.io/keycloak/keycloak:23.0.1 start-dev
+```
+
+- customer-service, ebank-service, operation-service and gateway-service are OAuth2 resource servers : `spring-boot-starter-security` + `spring-boot-starter-oauth2-resource-server`, `issuer-uri=http://localhost:8080/realms/ebank-realm`.
+- `SecurityConfig` in each service : CSRF disabled, stateless sessions, every request authenticated, JWT validated against Keycloak. Swagger, H2 console, health and the MCP endpoints used by ebank-bot stay open.
+- `JwtAuthConverter` converts Keycloak realm roles (`realm_access.roles`) into Spring authorities prefixed with `ROLE_`.
+- `FeignInterceptor` forwards the caller's JWT on inter-service Feign calls, so the token follows the request from service to service.
+
+### Test de la Suite
+
+```bash
+# 1. Keycloak
+docker compose up -d
+# 2. Services, in order: discovery 8761, customer 8056, ebank 8053, operation 8086, gateway 8888, bot 8058
+
+# 3. Get a JWT (Postman or curl)
+curl -X POST http://localhost:8080/realms/ebank-realm/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=ebank-client -d username=user1 -d password=1234
+
+# 4. Without token: 401. With token: 200.
+curl http://localhost:8888/ebank-service/accounts
+curl -H "Authorization: Bearer <token>" http://localhost:8888/ebank-service/accounts
+
+# 5. Debit, credit, transfer, history (Swagger UI on http://localhost:8086/swagger-ui/index.html)
+curl -X POST -H "Authorization: Bearer <token>" "http://localhost:8086/operations/debit/<accountId>?amount=100&description=Retrait"
+curl -X POST -H "Authorization: Bearer <token>" "http://localhost:8086/operations/credit/<accountId>?amount=500&description=Depot"
+curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  http://localhost:8086/operations/transfer/user1 \
+  -d '{"sourceAccountId":"<id1>","destinationAccountId":"<id2>","amount":200,"description":"Virement"}'
+curl -H "Authorization: Bearer <token>" http://localhost:8086/operations/account/<accountId>
+```

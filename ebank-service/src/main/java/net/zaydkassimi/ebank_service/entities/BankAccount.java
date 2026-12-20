@@ -4,7 +4,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Transient;
 import lombok.*;
-import net.zaydkassimi.ebank_service.model.Customer;
+import net.zaydkassimi.ebank_service.dto.CustomerResponseDTO;
 
 import java.util.Date;
 
@@ -18,5 +18,5 @@ public class BankAccount {
     private String type;
     private Long customerId;
     @Transient
-    private Customer customer;
+    private CustomerResponseDTO customer;
 }
