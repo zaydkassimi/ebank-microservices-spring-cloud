@@ -8,6 +8,12 @@
       },
       {
         "name": "ADMIN"
+      },
+      {
+        "name": "CLIENT"
+      },
+      {
+        "name": "AGENT"
       }
     ]
   },
@@ -26,7 +32,8 @@
         }
       ],
       "realmRoles": [
-        "USER"
+        "USER",
+        "CLIENT"
       ]
     },
     {
@@ -44,6 +51,40 @@
       ],
       "realmRoles": [
         "ADMIN"
+      ]
+    },
+    {
+      "username": "client1",
+      "enabled": true,
+      "email": "client1@ebank.ma",
+      "firstName": "Client",
+      "lastName": "One",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "CLIENT"
+      ]
+    },
+    {
+      "username": "agent1",
+      "enabled": true,
+      "email": "agent1@ebank.ma",
+      "firstName": "Agent",
+      "lastName": "One",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "AGENT"
       ]
     }
   ],

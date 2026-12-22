@@ -1,0 +1,164 @@
+{
+  "info": {
+    "name": "E-Bank Suite V3",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "gateway",
+      "value": "http://localhost:8888"
+    }
+  ],
+  "item": [
+    {
+      "name": "Keycloak token client1",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/x-www-form-urlencoded"
+          }
+        ],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "password"
+            },
+            {
+              "key": "client_id",
+              "value": "ebank-client"
+            },
+            {
+              "key": "username",
+              "value": "client1"
+            },
+            {
+              "key": "password",
+              "value": "1234"
+            }
+          ]
+        },
+        "url": "http://localhost:8080/realms/ebank-realm/protocol/openid-connect/token"
+      }
+    },
+    {
+      "name": "Accounts with token",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{gateway}}/ebank-service/accounts"
+      }
+    },
+    {
+      "name": "Create credit request",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gateway}}/credit-service/credits",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerId\": 1, \"accountId\": \"PUT_ACCOUNT_ID\", \"amount\": 50000, \"durationMonths\": 24, \"interestRate\": 5.5, \"monthlyIncome\": 12000}"
+        }
+      }
+    },
+    {
+      "name": "List credits",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{gateway}}/credit-service/credits"
+      }
+    },
+    {
+      "name": "Approve credit agent",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{gateway}}/credit-service/credits/1/approve?reason=OK"
+      }
+    },
+    {
+      "name": "Run batch report",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{gateway}}/credit-service/batch/credit-report"
+      }
+    },
+    {
+      "name": "Read batch report",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{gateway}}/credit-service/batch/credit-report"
+      }
+    },
+    {
+      "name": "Analytics summary",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{gateway}}/analytics-service/analytics/summary"
+      }
+    },
+    {
+      "name": "Debit operation",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{gateway}}/operation-service/operations/debit/PUT_ACCOUNT_ID?amount=100&description=Retrait"
+      }
+    }
+  ]
+}

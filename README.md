@@ -14,6 +14,8 @@ Distributed banking application built with **Spring Boot 3.4.2**, **Spring Cloud
 | **Gateway** | `gateway-service` | `8888` | Reactive API Gateway with Eureka-based routing |
 | **Bot** | `ebank-bot` | `8058` | Spring AI agent over MCP → REST + Telegram + Discord |
 | **Operation** | `operation-service` | `8086` | Debit, credit, transfer, history · OpenFeign → ebank-service |
+| **Credit** | `credit-service` | `8087` | Credit requests, monthly payment, Spring Batch report, Kafka events |
+| **Analytics** | `analytics-service` | `8088` | Kafka credit-events consumer, indicators REST endpoint |
 | **Keycloak** | Docker | `8080` | OAuth2 / OIDC authorization server, realm `ebank-realm` |
 
 **Stack:** Java 17 · Spring Boot · Spring Cloud (Eureka, OpenFeign, Gateway, Resilience4j) · Spring AI + MCP · Spring Data JPA / H2 · SpringDoc Swagger · Telegram Bots · JDA (Discord) · Maven
@@ -211,3 +213,40 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
   -d '{"sourceAccountId":"<id1>","destinationAccountId":"<id2>","amount":200,"description":"Virement"}'
 curl -H "Authorization: Bearer <token>" http://localhost:8086/operations/account/<accountId>
 ```
+
+## Suite du projet V3
+
+The V3 statement adds a credit microservice, Keycloak roles CLIENT, AGENT and ADMIN, observability with Prometheus and Grafana, a Spring Batch report, and a Kafka analytics service. The V2 operation-service is kept.
+
+### Partie 1, credit-service, port 8087
+
+`credit-service` manages the life cycle of a credit request: PENDING, then APPROVED or REJECTED by an AGENT or an ADMIN. It verifies the customer through customer-service and the account through ebank-service with OpenFeign, and checks that the account belongs to the customer. Business rules are documented in code: amount between 1 and 500000, duration between 6 and 84 months, interest rate between 0 and 20 percent, and approval is refused when the monthly payment exceeds 40 percent of the monthly income. The monthly payment uses the standard amortization formula. Every creation and every status change publishes a Kafka event on the `credit-events` topic. Endpoints: `POST /credits`, `GET /credits`, `GET /credits/{id}`, `GET /credits/customer/{customerId}`, `PUT /credits/{id}/approve`, `PUT /credits/{id}/reject`. Swagger UI: http://localhost:8087/swagger-ui/index.html. Through the gateway: http://localhost:8888/credit-service/credits.
+
+### Partie 2, Keycloak roles CLIENT, AGENT, ADMIN
+
+The imported realm `ebank-realm` now contains the roles CLIENT, AGENT, ADMIN, plus USER kept from V2. Test users, password 1234: `client1` with CLIENT, `agent1` with AGENT, `admin1` with ADMIN, `user1` with USER and CLIENT. Sensitive endpoints are protected with OAuth2 and JWT, the gateway validates tokens, and credit approval requires AGENT or ADMIN with `@PreAuthorize`. The realm export is `keycloak/ebank-realm.json`, imported automatically by Docker Compose.
+
+### Partie 3, observability
+
+Gateway, credit-service, ebank-service, customer-service, operation-service and analytics-service expose Spring Boot Actuator and Micrometer metrics at `/actuator/prometheus`. Prometheus runs on http://localhost:9090 with the scrape configuration in `observability/prometheus.yml`. Grafana runs on http://localhost:3000, admin and admin, with a provisioned Prometheus datasource and the E-Bank dashboard in `observability/grafana/dashboards/ebank-dashboard.json`: requests, errors, latency and JVM memory.
+
+### Partie 4, Spring Batch report
+
+Inside credit-service, the Spring Batch job `creditReportJob` reads all credit requests and writes an aggregated report to `report/credit-report.csv`: total requests, requests by status, total amount and acceptance rate. The job is restartable and logs its execution. Run it with `POST /batch/credit-report` as AGENT or ADMIN, then read it with `GET /batch/credit-report`.
+
+### Partie 5, analytics-service, port 8088
+
+`analytics-service` consumes the Kafka topic `credit-events` with a dedicated consumer group and earliest offset reset, so it recovers after restart. It counts events by type, credit requests by status and creations by day, with consumption errors logged. Indicators are exposed at `GET /analytics/summary`, through the gateway at http://localhost:8888/analytics-service/analytics/summary.
+
+### Partie 6, demonstration
+
+A complete Postman collection is provided in `postman/ebank-suite-v3.postman_collection.json`: Keycloak token, accounts, credit creation, approval, batch run and report, analytics summary, debit operation. Demo scenario: start Docker Compose, start discovery, customer, ebank, operation, credit, analytics, gateway, then get a token as client1, create a credit request, approve it as agent1, run the batch, check Grafana, and read the analytics summary.
+
+### Partie 7, extension
+
+The chosen extension is the AI assistant from Partie 2 of the project: ebank-bot with Spring AI and MCP tools, reachable by REST, Telegram and Discord.
+
+### V3 startup order
+
+1. `docker compose up -d` for Keycloak 8080, Zookeeper 2181, Kafka 9092, Prometheus 9090 and Grafana 3000.
+2. discovery-service 8761, customer-service 8056, ebank-service 8053, operation-service 8086, credit-service 8087, analytics-service 8088, gateway-service 8888, ebank-bot 8058.

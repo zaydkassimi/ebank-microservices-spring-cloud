@@ -15,7 +15,7 @@ public class SecurityConfig {
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .cors(Customizer.withDefaults())
                 .authorizeExchange(ex -> ex
-                        .pathMatchers("/actuator/health").permitAll()
+                        .pathMatchers("/actuator/health","/actuator/prometheus","/actuator/prometheus","/actuator/metrics/**").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(o2 -> o2.jwt(Customizer.withDefaults()))
                 .build();

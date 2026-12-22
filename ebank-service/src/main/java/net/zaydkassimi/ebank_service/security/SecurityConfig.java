@@ -34,7 +34,7 @@ public class SecurityConfig {
                 .headers(h -> h.frameOptions(fo -> fo.disable()))
                 .authorizeHttpRequests(ar -> ar
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**",
-                                "/h2-console/**", "/actuator/health", "/sse", "/mcp/**").permitAll()
+                                "/h2-console/**", "/actuator/health","/actuator/prometheus","/actuator/prometheus","/actuator/metrics/**", "/sse", "/mcp/**").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o2 -> o2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthConverter)))
                 .build();

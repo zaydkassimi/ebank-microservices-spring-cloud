@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: gateway
+    metrics_path: /actuator/prometheus
+    static_configs: [{targets: ['host.docker.internal:8888']}]
+  - job_name: credit-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{targets: ['host.docker.internal:8087']}]
+  - job_name: ebank-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{targets: ['host.docker.internal:8053']}]
+  - job_name: customer-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{targets: ['host.docker.internal:8056']}]
+  - job_name: operation-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{targets: ['host.docker.internal:8086']}]
+  - job_name: analytics-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{targets: ['host.docker.internal:8088']}]
