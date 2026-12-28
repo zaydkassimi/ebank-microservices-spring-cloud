@@ -18,6 +18,38 @@ Distributed banking application built with **Spring Boot 3.4.2**, **Spring Cloud
 | **Analytics** | `analytics-service` | `8088` | Kafka credit-events consumer, indicators REST endpoint |
 | **Keycloak** | Docker | `8080` | OAuth2 / OIDC authorization server, realm `ebank-realm` |
 
+### Architecture diagram
+
+```mermaid
+flowchart LR
+    Client[Client / Postman] --> GW[gateway-service :8888]
+    GW -->|JWT validation| KC[Keycloak :8080<br/>realm ebank-realm<br/>CLIENT AGENT ADMIN]
+    GW --> CU[customer-service :8056]
+    GW --> EB[ebank-service :8053]
+    GW --> OP[operation-service :8086]
+    GW --> CR[credit-service :8087]
+    GW --> AN[analytics-service :8088]
+    EB -->|OpenFeign| CU
+    OP -->|OpenFeign| EB
+    CR -->|OpenFeign| CU
+    CR -->|OpenFeign| EB
+    CR -->|credit-events| KF[Kafka :9092]
+    KF --> AN
+    CR --> BT[Spring Batch<br/>credit-report.csv]
+    BOT[ebank-bot :8058<br/>Spring AI + MCP] --> CU
+    BOT --> EB
+    EU[discovery-service :8761<br/>Eureka] -.-> CU
+    EU -.-> EB
+    EU -.-> OP
+    EU -.-> CR
+    EU -.-> AN
+    EU -.-> GW
+    PR[Prometheus :9090] -->|scrape /actuator/prometheus| GW
+    PR --> CR
+    PR --> EB
+    GR[Grafana :3000] --> PR
+```
+
 **Stack:** Java 17 · Spring Boot · Spring Cloud (Eureka, OpenFeign, Gateway, Resilience4j) · Spring AI + MCP · Spring Data JPA / H2 · SpringDoc Swagger · Telegram Bots · JDA (Discord) · Maven
 
 ---
@@ -251,6 +283,14 @@ The chosen extension is the AI assistant from Partie 2 of the project: ebank-bot
 1. `docker compose up -d` for Keycloak 8080, Zookeeper 2181, Kafka 9092, Prometheus 9090 and Grafana 3000.
 2. discovery-service 8761, customer-service 8056, ebank-service 8053, operation-service 8086, credit-service 8087, analytics-service 8088, gateway-service 8888, ebank-bot 8058.
 
+
+### Short report: choices, difficulties, limits
+
+**Choices.** The V2 operation-service is kept and the V3 credit-service is added next to it, because account operations and credit requests are two different business domains. Credit approval rules are simple and documented in code: amount 1 to 500000, duration 6 to 84 months, rate 0 to 20 percent, monthly payment at most 40 percent of monthly income. Analytics is a separate Kafka consumer instead of queries inside credit-service, so indicators never slow down credit creation. The demonstration uses a complete Postman collection, which the statement allows instead of a frontend. The chosen extension is the AI assistant, ebank-bot with Spring AI and MCP.
+
+**Difficulties.** Two real incidents during the live test on 28 December 2026. First, the Keycloak container created for V2 ignored the realm reimport, so the new client1 and agent1 users did not exist and tokens failed with invalid_grant; recreating only the Keycloak container forced a fresh realm import. Second, the PC went to sleep for 19 minutes during the test and the in-memory H2 databases were destroyed, so ebank-service answered 500 with Table BANK_ACCOUNT not found; restarting the five data services recreated the schemas and reseeded the data. Both fixes touched no code.
+
+**Limits.** H2 in-memory databases lose their data on restart or sleep, a real deployment would use PostgreSQL per service. Analytics counters live in memory and reset on restart, even though Kafka offset recovery replays from earliest. Structured logs with a correlation request id are not implemented. The bot needs its API keys in environment variables, so it was not part of the V3 live test run. Swagger, H2 console, health and MCP endpoints stay open for the classroom demo while business endpoints require a JWT.
 
 ## Captures Suite V3 (testees en direct)
 
