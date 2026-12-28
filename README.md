@@ -250,3 +250,62 @@ The chosen extension is the AI assistant from Partie 2 of the project: ebank-bot
 
 1. `docker compose up -d` for Keycloak 8080, Zookeeper 2181, Kafka 9092, Prometheus 9090 and Grafana 3000.
 2. discovery-service 8761, customer-service 8056, ebank-service 8053, operation-service 8086, credit-service 8087, analytics-service 8088, gateway-service 8888, ebank-bot 8058.
+
+
+## Captures Suite V3 (testees en direct)
+
+All V3 captures are in [`docs/screenshots/`](docs/screenshots/), taken live during the full test run. Each one is explained, then shown.
+
+**18 — Eureka with the V3 services:** the registry lists all 7 services — CUSTOMER, EBANK, OPERATION, CREDIT, ANALYTICS, GATEWAY and DISCOVERY — every instance UP.
+
+![Eureka — 7 services V3 UP](docs/screenshots/18-eureka-v3-services.png)
+
+*Eureka registry after the V3 startup: 7 instances UP, including the new CREDIT-SERVICE and ANALYTICS-SERVICE.*
+
+**19 — Keycloak realm roles:** the `ebank-realm` roles page showing CLIENT, AGENT and ADMIN next to the USER role kept from V2.
+
+![Keycloak roles CLIENT, AGENT, ADMIN](docs/screenshots/19-keycloak-roles-client-agent-admin.png)
+
+*Realm roles in Keycloak: CLIENT, AGENT and ADMIN protect the V3 endpoints.*
+
+**20 — Swagger UI on credit-service (`:8087`):** generated API docs for the credit endpoints, including `PUT /credits/{id}/approve` and `PUT /credits/{id}/reject`.
+
+![Swagger credit-service](docs/screenshots/20-swagger-credit-service.png)
+
+*Swagger UI of credit-service with the approve and reject operations.*
+
+**21 — Credit created as PENDING:** `POST /credit-service/credits` with token `client1` answers HTTP 200 with `status: PENDING` and the calculated `monthlyPayment` of 2204.78 for 50000 over 24 months at 5.5 percent.
+
+![Credit created PENDING](docs/screenshots/21-credit-created-pending.png)
+
+*Credit request #1 created by client1: PENDING with the amortization monthly payment.*
+
+**22 — Credit approved by agent1:** `PUT /credit-service/credits/1/approve` with token `agent1` answers HTTP 200 with `status: APPROVED`; the same call with token `client1` was refused with HTTP 403.
+
+![Credit approved by agent1](docs/screenshots/22-credit-approved-agent.png)
+
+*Approval by agent1 changes the status to APPROVED, while client1 gets 403.*
+
+**23 — Spring Batch report:** `POST /batch/credit-report` runs the job (COMPLETED), then `GET /batch/credit-report` returns the CSV with total requests, statuses, total amount and acceptance rate.
+
+![Spring Batch credit report](docs/screenshots/23-batch-report.png)
+
+*CSV report produced by the Spring Batch job: 1 request, APPROVED, 50000, 100 percent acceptance.*
+
+**24 — Analytics summary:** `GET /analytics-service/analytics/summary` answers HTTP 200 with the Kafka events consumed — CREDIT_CREATED and CREDIT_APPROVED for the day, by status and by day.
+
+![Analytics summary](docs/screenshots/24-analytics-summary.png)
+
+*analytics-service aggregates the credit-events Kafka topic into the summary.*
+
+**25 — Prometheus targets:** the Prometheus target page shows every scrape endpoint health `up`, including the gateway on 8888, credit on 8087 and ebank on 8053.
+
+![Prometheus targets UP](docs/screenshots/25-prometheus-targets.png)
+
+*Prometheus scrapes all 6 Actuator endpoints, every target health UP.*
+
+**26 — Grafana dashboard E-Bank:** the provisioned dashboard on `:3000` with its four panels — HTTP requests per second, HTTP errors per second, JVM memory used and request latency average.
+
+![Grafana E-Bank dashboard](docs/screenshots/26-grafana-dashboard.png)
+
+*Grafana dashboard E-Bank Microservices: requests, errors, latency and memory.*
