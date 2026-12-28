@@ -1,29 +1,34 @@
-# E-Bank — Microservices Architecture
+# E-Bank, architecture microservices
 
-Distributed banking application built with **Spring Boot 3.4.2**, **Spring Cloud 2024.0.0**, **Spring AI 1.0.0** and **MCP**, orchestrated through Eureka, OpenFeign, Resilience4j and Spring Cloud Gateway — with an AI agent exposed over REST, **Telegram** and **Discord**.
+Projet de **Zayd Kassimi**, module Architectures Micro Services, EMSI, professeur M. Mohamed Youssfi.
 
----
+C'est une banque en ligne faite avec plusieurs petits services qui travaillent ensemble. Chaque service a un travail précis, sa propre base de données, et ils se parlent par REST, OpenFeign et Kafka. La sécurité est faite avec Keycloak et les tokens JWT. Il y a aussi un assistant IA, en REST, Telegram et Discord, qui répond aux questions sur les clients et les comptes grâce à MCP.
 
-## Architecture
+Technologies : Java 17, Spring Boot 3.4.2, Spring Cloud 2024.0.0, Eureka, OpenFeign, Resilience4j, Spring Cloud Gateway, Keycloak, Kafka, Spring Batch, Prometheus, Grafana, Spring AI et MCP, H2, Swagger.
 
-| Service | Module | Port | Role |
-| :--- | :--- | :---: | :--- |
-| **Discovery** | `discovery-service` | `8761` | Netflix Eureka server — service registry |
-| **Customer** | `customer-service` | `8056` | Customers CRUD (JPA + H2) · MCP server |
-| **E-Bank** | `ebank-service` | `8053` | Bank accounts · OpenFeign → customer-service · Circuit Breaker · MCP server |
-| **Gateway** | `gateway-service` | `8888` | Reactive API Gateway with Eureka-based routing |
-| **Bot** | `ebank-bot` | `8058` | Spring AI agent over MCP → REST + Telegram + Discord |
-| **Operation** | `operation-service` | `8086` | Debit, credit, transfer, history · OpenFeign → ebank-service |
-| **Credit** | `credit-service` | `8087` | Credit requests, monthly payment, Spring Batch report, Kafka events |
-| **Analytics** | `analytics-service` | `8088` | Kafka credit-events consumer, indicators REST endpoint |
-| **Keycloak** | Docker | `8080` | OAuth2 / OIDC authorization server, realm `ebank-realm` |
+## Les services
 
-### Architecture diagram
+| Service | Port | Travail |
+| :--- | :---: | :--- |
+| discovery-service | 8761 | Eureka. Il connaît tous les services allumés. |
+| customer-service | 8056 | Les clients. Créer et lister les clients. |
+| ebank-service | 8053 | Les comptes bancaires. Il appelle customer-service avec OpenFeign. |
+| operation-service | 8086 | Les opérations : débit, crédit, virement, historique. |
+| credit-service | 8087 | Les demandes de crédit, la mensualité, le rapport Batch, les événements Kafka. |
+| analytics-service | 8088 | Il lit les événements Kafka et donne les statistiques. |
+| gateway-service | 8888 | La porte d'entrée unique. Elle vérifie le token et envoie vers le bon service. |
+| ebank-bot | 8058 | L'assistant IA. REST, Telegram et Discord, avec les outils MCP. |
+| Keycloak | 8080 | La sécurité. Realm ebank-realm, rôles CLIENT, AGENT, ADMIN. |
+| Kafka | 9092 | Les événements du crédit, topic credit-events. |
+| Prometheus | 9090 | Il récupère les métriques des services. |
+| Grafana | 3000 | Les graphiques : requêtes, erreurs, latence, mémoire. |
+
+## Schéma d'architecture
 
 ```mermaid
 flowchart LR
     Client[Client / Postman] --> GW[gateway-service :8888]
-    GW -->|JWT validation| KC[Keycloak :8080<br/>realm ebank-realm<br/>CLIENT AGENT ADMIN]
+    GW -->|vérifie le token| KC[Keycloak :8080<br/>CLIENT AGENT ADMIN]
     GW --> CU[customer-service :8056]
     GW --> EB[ebank-service :8053]
     GW --> OP[operation-service :8086]
@@ -33,10 +38,9 @@ flowchart LR
     OP -->|OpenFeign| EB
     CR -->|OpenFeign| CU
     CR -->|OpenFeign| EB
-    CR -->|credit-events| KF[Kafka :9092]
+    CR -->|événements| KF[Kafka :9092]
     KF --> AN
-    CR --> BT[Spring Batch<br/>credit-report.csv]
-    BOT[ebank-bot :8058<br/>Spring AI + MCP] --> CU
+    BOT[ebank-bot :8058<br/>IA + MCP] --> CU
     BOT --> EB
     EU[discovery-service :8761<br/>Eureka] -.-> CU
     EU -.-> EB
@@ -44,312 +48,200 @@ flowchart LR
     EU -.-> CR
     EU -.-> AN
     EU -.-> GW
-    PR[Prometheus :9090] -->|scrape /actuator/prometheus| GW
+    PR[Prometheus :9090] --> GW
     PR --> CR
     PR --> EB
     GR[Grafana :3000] --> PR
 ```
 
-**Stack:** Java 17 · Spring Boot · Spring Cloud (Eureka, OpenFeign, Gateway, Resilience4j) · Spring AI + MCP · Spring Data JPA / H2 · SpringDoc Swagger · Telegram Bots · JDA (Discord) · Maven
+## Comment lancer le projet
 
----
+1. Lancer Docker : `docker compose up -d`. Ça démarre Keycloak, Zookeeper, Kafka, Prometheus et Grafana. Le realm Keycloak est importé automatiquement depuis `keycloak/ebank-realm.json`.
+2. Lancer les services dans cet ordre, chacun dans son terminal avec `mvnw.cmd spring-boot:run` : discovery-service, customer-service, ebank-service, operation-service, credit-service, analytics-service, gateway-service, puis ebank-bot en dernier, car il se connecte aux outils MCP au démarrage.
+3. Ouvrir Eureka : http://localhost:8761. Les 7 services doivent être UP.
+4. Pour le bot, mettre les 3 clés en variables d'environnement sur la machine, jamais dans le code : `OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `DISCORD_BOT_TOKEN`.
 
-## Getting Started
+Utilisateurs de test Keycloak, mot de passe 1234 : `client1` rôle CLIENT, `agent1` rôle AGENT, `admin1` rôle ADMIN, `user1` rôles USER et CLIENT.
 
-**Startup order** (the bot performs its MCP handshake at boot, so the APIs must be up first):
+## Ce que demande le sujet, partie par partie
 
-```
-1. discovery-service :8761
-2. customer-service  :8056
-3. ebank-service     :8053
-4. gateway-service   :8888
-5. ebank-bot         :8058   →  mvn -B -Dmaven.test.skip=true spring-boot:run
-```
+**Projet de base.** Customer-service et ebank-service, communication OpenFeign, Circuit Breaker Resilience4j avec réponse de secours, gateway, Eureka, Swagger. Puis l'assistant IA Spring AI avec MCP, en REST, Telegram et Discord.
 
-**Environment variables** (placeholders only in the repo — no secret is committed):
+**Suite V2.** Partie I, les comptes enrichis avec le client par OpenFeign, DTO et mapper. Partie II, operation-service avec débit, crédit, virement et historique, les soldes changent vraiment. Partie III, sécurité Keycloak, token JWT, 401 sans token et 200 avec token.
 
-| Variable | Used for |
-| :--- | :--- |
-| `OPENAI_API_KEY` | LLM key for the Spring AI agent |
-| `TELEGRAM_BOT_TOKEN` | Telegram bot (@zayd_ebank_tp_bot) |
-| `DISCORD_BOT_TOKEN` | Discord bot (JDA) |
+**Suite V3.** Partie 1, credit-service : cycle de vie d'une demande, PENDING puis APPROVED ou REJECTED, vérification du client et du compte par OpenFeign, mensualité par la formule d'amortissement, règles simples écrites dans le code, montant entre 1 et 500000, durée entre 6 et 84 mois, taux entre 0 et 20 pour cent, approbation refusée si la mensualité dépasse 40 pour cent du revenu. Chaque création et chaque changement de statut envoie un événement Kafka. Partie 2, rôles Keycloak CLIENT, AGENT, ADMIN, endpoints sensibles protégés par JWT, approbation réservée à AGENT et ADMIN. Partie 3, observabilité Actuator et Micrometer sur 6 services, Prometheus et Grafana avec requêtes, erreurs, latence et mémoire. Partie 4, job Spring Batch qui écrit le rapport `report/credit-report.csv` : total, statuts, montant total, taux d'acceptation. Partie 5, analytics-service qui consomme le topic Kafka credit-events et compte par type, statut et jour, endpoint `/analytics/summary`. Partie 6, démonstration avec la collection Postman complète dans `postman/ebank-suite-v3.postman_collection.json`. Partie 7, extension choisie : l'assistant IA.
 
-The agent runs on **Groq** (free, OpenAI-compatible) with the `qwen/qwen3.8-27b` model — any OpenAI-compatible endpoint can be used by changing `spring.ai.openai.base-url`.
+## Rapport court : choix, difficultés, limites
 
-**Key URLs**
+**Choix.** Le service opérations de la V2 est gardé et le service crédit de la V3 est ajouté à côté, car les opérations de compte et les demandes de crédit sont deux métiers différents. Les règles d'approbation du crédit sont simples et écrites dans le code. Analytics est un consommateur Kafka séparé, comme ça les statistiques ne ralentissent jamais la création d'un crédit. La démonstration utilise Postman, ce que le sujet accepte à la place d'un frontend.
 
-- Eureka dashboard → `http://localhost:8761`
-- Gateway → `http://localhost:8888/customer-service/customers` · `http://localhost:8888/ebank-service/accounts`
-- Swagger UI → `http://localhost:8056/swagger-ui/index.html` · `http://localhost:8053/swagger-ui/index.html`
-- AI agent → `http://localhost:8058/chat?query=...`
+**Difficultés.** Trois vrais problèmes pendant les tests en direct du 28 décembre 2026. Un, le conteneur Keycloak créé pour la V2 ignorait la réimportation du realm, donc les nouveaux utilisateurs client1 et agent1 n'existaient pas et les tokens échouaient. Recréer seulement le conteneur Keycloak a forcé un import propre. Deux, le PC s'est mis en veille 19 minutes et les bases H2 en mémoire ont été détruites, le service comptes répondait 500. Redémarrer les services a recréé les tables et les données. Trois, les clés du bot ont été régénérées et mises en variables d'environnement sur la machine seulement, jamais dans le code ni dans Git.
 
----
+**Limites.** Les bases H2 en mémoire perdent leurs données au redémarrage, un vrai déploiement utiliserait PostgreSQL par service. Les compteurs analytics vivent en mémoire et repartent à zéro au redémarrage. Les logs structurés avec correlation id ne sont pas faits. Swagger, la console H2, health et MCP restent ouverts pour la démonstration en classe, les endpoints métier demandent un token JWT.
 
-## Verified Test Results
+## Toutes les captures, expliquées une par une
 
-Full end-to-end session: **5/5 services UP on Eureka, 0 error in logs.**
+Chaque capture vient d'un test réel sur la machine. Pour chaque image : ce que c'est, l'image, puis une phrase simple.
 
-| Area | Checks performed | Result |
-| :--- | :--- | :---: |
-| **Service discovery** | 5 services started in order and registered in Eureka | ✅ |
-| **REST APIs** | `GET`/`POST` on customers & accounts, Swagger UI on both services | ✅ |
-| **OpenFeign** | All 16 accounts returned enriched with their `customer` object | ✅ |
-| **Circuit Breaker** | customer-service stopped → graceful `"Not Available"` fallback (HTTP 200) → auto-recovery on restart | ✅ |
-| **API Gateway** | Both routes → 200, unknown route → 404 | ✅ |
-| **MCP** | SSE handshake with both servers, **6 tools** listed, 4 tools executed with real data | ✅ |
-| **AI Agent `/chat`** | Answers built from live data, including cross-service questions | ✅ |
-| **Telegram** | Bot connected, replied to real messages | ✅ |
-| **Discord** | JDA logged in, bot replied in `#ebank-tp` | ✅ |
+**Capture 1, Eureka, les 5 premiers services.** C'est le tableau Eureka. Il montre les 5 services de la première partie du projet, tous allumés : discovery, customer, ebank, gateway et le bot. Eureka sert à savoir quels services sont vivants et où ils sont.
 
----
+![Eureka, les 5 premiers services](docs/screenshots/01-eureka-5-services.png)
 
-## Screenshots
+*Eureka, les 5 premiers services.*
 
-All captures are in [`docs/screenshots/`](docs/screenshots/). Each one is explained, then shown.
+**Capture 2, Swagger du service client.** C'est la documentation automatique du service client, port 8056. On voit les endpoints pour lister et créer les clients. Swagger sert à tester l'API dans le navigateur, sans Postman.
 
-**01 — Eureka dashboard:** all 5 services registered and UP in the registry.
+![Swagger du service client](docs/screenshots/02-swagger-customer-8056.png)
 
-![Eureka — 5 services UP](docs/screenshots/01-eureka-5-services.png)
+*Swagger du service client.*
 
-**02 — Swagger UI on customer-service (`:8056`):** generated API docs for the customers endpoints.
+**Capture 3, Swagger du service comptes.** C'est la documentation du service comptes, port 8053. On voit les endpoints des comptes bancaires : lister, créer, débit et crédit.
 
-![Swagger customer-service](docs/screenshots/02-swagger-customer-8056.png)
+![Swagger du service comptes](docs/screenshots/03-swagger-ebank-8053.png)
 
-**03 — Swagger UI on ebank-service (`:8053`):** generated API docs for the bank accounts endpoints.
+*Swagger du service comptes.*
 
-![Swagger ebank-service](docs/screenshots/03-swagger-ebank-8053.png)
+**Capture 4, Comptes enrichis par OpenFeign.** C'est la réponse des comptes avec le client dedans. Le service comptes appelle le service client avec OpenFeign pour ajouter le nom et l'email du client à chaque compte.
 
-**04 — Feign enrichment:** `/accounts` returns each account carrying its `customer` object (name, email) fetched live from customer-service.
+![Comptes enrichis par OpenFeign](docs/screenshots/04-feign-enriched.png)
 
-![Feign enrichment](docs/screenshots/04-feign-enriched.png)
+*Comptes enrichis par OpenFeign.*
 
-**05 — Circuit Breaker fallback:** with customer-service stopped, the same endpoint answers HTTP 200 with `"Not Available"` instead of crashing.
+**Capture 5, Circuit Breaker, réponse de secours.** C'est le test du Circuit Breaker. Quand le service client est arrêté, le service comptes répond quand même avec un client Not Available, au lieu de planter. C'est Resilience4j.
 
-![Circuit Breaker fallback](docs/screenshots/05-circuit-breaker-fallback.png)
+![Circuit Breaker, réponse de secours](docs/screenshots/05-circuit-breaker-fallback.png)
 
-**06 — Gateway routing:** requests proxied through `:8888` return 200, while an unknown route is rejected with 404.
+*Circuit Breaker, réponse de secours.*
 
-![Gateway routing](docs/screenshots/06-gateway-routes.png)
+**Capture 6, La gateway, porte d'entrée unique.** C'est le test de la gateway, port 8888. Tous les appels passent par elle, elle envoie chaque requête vers le bon service grâce à Eureka.
 
-**07 — MCP tools:** SSE handshake with both MCP servers and the 6 exposed tools with their real results.
+![La gateway, porte d'entrée unique](docs/screenshots/06-gateway-routes.png)
 
-![MCP tools](docs/screenshots/07-mcp-tools.png)
+*La gateway, porte d'entrée unique.*
 
-**08 — AI agent response:** `GET /chat` answering a question with data pulled live from the microservices.
+**Capture 7, Les outils MCP du bot.** C'est la liste des outils MCP que le bot IA peut utiliser : lister les clients, lister les comptes, chercher un compte. MCP permet à l'IA d'appeler les vrais services.
 
-![AI agent response](docs/screenshots/08-chat-response.png)
+![Les outils MCP du bot](docs/screenshots/07-mcp-tools.png)
 
-**09 — Telegram conversation:** live chat — user question → bot answer built from customers and accounts data.
+*Les outils MCP du bot.*
 
-![Telegram conversation](docs/screenshots/09-telegram-reply.png)
+**Capture 8, Le chat IA répond avec les vraies données.** C'est la réponse du chat IA. La question est en français simple, et la réponse utilise les vrais comptes de la base, grâce aux outils MCP.
 
-**10 — Discord conversation:** the `#ebank-tp` channel with the bot's live answer.
+![Le chat IA répond avec les vraies données](docs/screenshots/08-chat-response.png)
 
-![Discord conversation](docs/screenshots/10-discord-reply.png)
+*Le chat IA répond avec les vraies données.*
 
-**11 — Eureka after the new features:** the registry now shows the 5 services including `OPERATION-SERVICE`, all UP.
+**Capture 9, Le bot Telegram répond.** C'est le bot Telegram E-Bank TP Bot. On lui pose une question sur les clients et les comptes, il répond avec les vraies données du projet.
 
-![Eureka — 5 services UP with operation-service](docs/screenshots/11-eureka-5-services-up.png)
+![Le bot Telegram répond](docs/screenshots/09-telegram-reply.png)
 
-**12 — Keycloak realm `ebank-realm`:** the admin console lists both users, `admin1` and `user1`.
+*Le bot Telegram répond.*
 
-![Keycloak realm users](docs/screenshots/12-keycloak-realm-users.png)
+**Capture 10, Le bot Discord répond.** C'est le bot Discord dans le salon ebank-tp. Même principe que Telegram : question en français, réponse avec les vrais clients.
 
-**13 — Swagger UI on operation-service (`:8086`):** the 5 generated endpoints — debit, credit, transfer and history.
+![Le bot Discord répond](docs/screenshots/10-discord-reply.png)
 
-![Swagger operation-service](docs/screenshots/13-swagger-operation-service.png)
+*Le bot Discord répond.*
 
-**14 — Security, no token:** `GET /ebank-service/accounts` through the gateway without a JWT is rejected with **401 Unauthorized**.
+**Capture 11, Eureka après la Suite V2.** C'est Eureka après l'ajout du service opérations. Les 5 services sont UP, donc allumés et enregistrés.
 
-![401 without token](docs/screenshots/14-401-no-token.png)
+![Eureka après la Suite V2](docs/screenshots/11-eureka-5-services-up.png)
 
-**15 — Security, token user1:** the password grant against `ebank-realm` returns **HTTP 200** with a valid `access_token` (role `USER`).
+*Eureka après la Suite V2.*
 
-![Token user1](docs/screenshots/15-token-user1.png)
+**Capture 12, Keycloak, les utilisateurs du realm.** C'est la page des utilisateurs dans Keycloak, realm ebank-realm. On voit les comptes de test qui servent à obtenir les tokens JWT.
 
-**16 — Security, with token:** the very same request with `Authorization: Bearer <token>` returns **HTTP 200** and the 15 accounts enriched with their customer.
+![Keycloak, les utilisateurs du realm](docs/screenshots/12-keycloak-realm-users.png)
 
-![Accounts with token](docs/screenshots/16-accounts-with-token.png)
+*Keycloak, les utilisateurs du realm.*
 
-**17 — Operations history:** the account history records the `DEBIT` 100, `CREDIT` 500 and `TRANSFER` 200 — balances really moved (14579.38 → 14779.38 and 5488.81 → 5688.81).
+**Capture 13, Swagger du service opérations.** C'est la documentation du service opérations, port 8086 : débit, crédit, virement et historique des opérations d'un compte.
 
-![Operations history](docs/screenshots/17-operations-history.png)
+![Swagger du service opérations](docs/screenshots/13-swagger-operation-service.png)
 
+*Swagger du service opérations.*
 
----
+**Capture 14, Sans token, accès refusé 401.** C'est le test de sécurité sans token. Le serveur répond 401 Unauthorized. Sans token Keycloak, on ne peut pas voir les comptes.
 
-## Suite du projet (Parties I, II et III)
+![Sans token, accès refusé 401](docs/screenshots/14-401-no-token.png)
 
-### Partie I — Communication synchrone OpenFeign
+*Sans token, accès refusé 401.*
 
-- `BankAccount` carries `customerId` (Long), enriched at read time with the customer fetched from customer-service.
-- DTOs in `ebank-service/.../dto` : `AccountRequestDTO`, `AccountResponseDTO` (with `customerId` and `customer`), `CustomerResponseDTO` (`id`, `name`, `email`).
-- `AccountMapper` converts between entity and DTOs (`fromAccount`, `fromAccountRequestDTO`).
-- `feign/CustomerRestClient` : `@FeignClient(name = "CUSTOMER-SERVICE")`, `GET /customers/{id}`, protected by Resilience4j Circuit Breaker with the `getDefaultCustomer` fallback ("Not Available").
-- `AccountService` / `AccountServiceImpl` : `getAccountById` enriches the account with its customer via Feign. New endpoints `PUT /accounts/{id}/debit?amount=` and `PUT /accounts/{id}/credit?amount=` update the balance (insufficient balance is rejected).
+**Capture 15, Récupérer un token JWT.** C'est la réponse de Keycloak quand on se connecte avec user1. Elle contient le token JWT qu'on envoie ensuite dans les requêtes.
 
-### Partie II — operation-service (port 8086)
+![Récupérer un token JWT](docs/screenshots/15-token-user1.png)
 
-New micro-service `operation-service` (Spring Web, Spring Data JPA, H2 `operation-db`, Lombok, Eureka client, OpenFeign, Actuator, SpringDoc), registered in Eureka as `OPERATION-SERVICE`.
+*Récupérer un token JWT.*
 
-- Entities : `OperationType` (`DEBIT`, `CREDIT`, `TRANSFER`), `TransactionOperation` (`id`, `operationDate`, `amount`, `description`, `type`, `accountId`, `destinationAccountId`). Account ids are String UUIDs, as in the existing ebank-service.
-- DTOs : `TransferRequest`, `DebitRequest`, `CreditRequest`, `OperationResponseDTO`, local `AccountResponseDTO`.
-- `TransactionOperationRepository extends JpaRepository<TransactionOperation, Long>` with `findByAccountId`.
-- `feign/AccountRestClient` : `@FeignClient(name = "EBANK-SERVICE")` with `GET /accounts/{id}`, `PUT /accounts/{id}/debit`, `PUT /accounts/{id}/credit`.
-- `OperationService` / `OperationServiceImpl` : debit and transfer check the balance first (`Insufficient balance`), then update the real balances through Feign and save the operation.
-- REST endpoints :
+**Capture 16, Avec token, les comptes s'affichent.** C'est le même appel qu'avant, mais avec le token. Cette fois le serveur répond 200 et donne les 15 comptes enrichis avec les clients.
 
-| Method | Endpoint | Role |
-| :--- | :--- | :--- |
-| POST | `/operations/debit/{accountId}?amount=&description=` | Debit an account |
-| POST | `/operations/credit/{accountId}?amount=&description=` | Credit an account |
-| POST | `/operations/transfer/{clientId}` | Transfer between two accounts (JSON `TransferRequest`) |
-| GET | `/operations/account/{accountId}` | History of an account |
-| GET | `/operations/{id}` | One operation |
+![Avec token, les comptes s'affichent](docs/screenshots/16-accounts-with-token.png)
 
-### Partie III — Sécurité Keycloak (OAuth2 / OIDC / JWT)
+*Avec token, les comptes s'affichent.*
 
-- Keycloak 23.0.1 in Docker, realm `ebank-realm`, client `ebank-client`, roles `USER` and `ADMIN`, users `user1` (USER) and `admin1` (ADMIN), password `1234`. The realm is imported automatically from `keycloak/ebank-realm.json` :
+**Capture 17, Historique des opérations.** C'est l'historique d'un compte après un débit, un crédit et un virement. Les 3 opérations sont enregistrées avec leur type et leur montant.
 
-```bash
-docker compose up -d
-# equivalent to the course command:
-# docker run -p 8080:8080 -e KEYCLOAK_ADMIN=admin -e KEYCLOAK_ADMIN_PASSWORD=admin quay.io/keycloak/keycloak:23.0.1 start-dev
-```
+![Historique des opérations](docs/screenshots/17-operations-history.png)
 
-- customer-service, ebank-service, operation-service and gateway-service are OAuth2 resource servers : `spring-boot-starter-security` + `spring-boot-starter-oauth2-resource-server`, `issuer-uri=http://localhost:8080/realms/ebank-realm`.
-- `SecurityConfig` in each service : CSRF disabled, stateless sessions, every request authenticated, JWT validated against Keycloak. Swagger, H2 console, health and the MCP endpoints used by ebank-bot stay open.
-- `JwtAuthConverter` converts Keycloak realm roles (`realm_access.roles`) into Spring authorities prefixed with `ROLE_`.
-- `FeignInterceptor` forwards the caller's JWT on inter-service Feign calls, so the token follows the request from service to service.
+*Historique des opérations.*
 
-### Test de la Suite
+**Capture 18, Eureka, les 7 services de la V3.** C'est Eureka dans la version V3. Il y a maintenant 7 services UP, avec les nouveaux credit-service et analytics-service.
 
-```bash
-# 1. Keycloak
-docker compose up -d
-# 2. Services, in order: discovery 8761, customer 8056, ebank 8053, operation 8086, gateway 8888, bot 8058
+![Eureka, les 7 services de la V3](docs/screenshots/18-eureka-v3-services.png)
 
-# 3. Get a JWT (Postman or curl)
-curl -X POST http://localhost:8080/realms/ebank-realm/protocol/openid-connect/token \
-  -d grant_type=password -d client_id=ebank-client -d username=user1 -d password=1234
+*Eureka, les 7 services de la V3.*
 
-# 4. Without token: 401. With token: 200.
-curl http://localhost:8888/ebank-service/accounts
-curl -H "Authorization: Bearer <token>" http://localhost:8888/ebank-service/accounts
+**Capture 19, Keycloak, les rôles CLIENT, AGENT, ADMIN.** C'est la page des rôles du realm. CLIENT crée une demande de crédit, AGENT approuve ou refuse, ADMIN administre. C'est la sécurité demandée dans la V3.
 
-# 5. Debit, credit, transfer, history (Swagger UI on http://localhost:8086/swagger-ui/index.html)
-curl -X POST -H "Authorization: Bearer <token>" "http://localhost:8086/operations/debit/<accountId>?amount=100&description=Retrait"
-curl -X POST -H "Authorization: Bearer <token>" "http://localhost:8086/operations/credit/<accountId>?amount=500&description=Depot"
-curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
-  http://localhost:8086/operations/transfer/user1 \
-  -d '{"sourceAccountId":"<id1>","destinationAccountId":"<id2>","amount":200,"description":"Virement"}'
-curl -H "Authorization: Bearer <token>" http://localhost:8086/operations/account/<accountId>
-```
+![Keycloak, les rôles CLIENT, AGENT, ADMIN](docs/screenshots/19-keycloak-roles-client-agent-admin.png)
 
-## Suite du projet V3
+*Keycloak, les rôles CLIENT, AGENT, ADMIN.*
 
-The V3 statement adds a credit microservice, Keycloak roles CLIENT, AGENT and ADMIN, observability with Prometheus and Grafana, a Spring Batch report, and a Kafka analytics service. The V2 operation-service is kept.
+**Capture 20, Swagger du service crédit.** C'est la documentation du service crédit, port 8087 : créer une demande, lister, approuver et refuser.
 
-### Partie 1, credit-service, port 8087
+![Swagger du service crédit](docs/screenshots/20-swagger-credit-service.png)
 
-`credit-service` manages the life cycle of a credit request: PENDING, then APPROVED or REJECTED by an AGENT or an ADMIN. It verifies the customer through customer-service and the account through ebank-service with OpenFeign, and checks that the account belongs to the customer. Business rules are documented in code: amount between 1 and 500000, duration between 6 and 84 months, interest rate between 0 and 20 percent, and approval is refused when the monthly payment exceeds 40 percent of the monthly income. The monthly payment uses the standard amortization formula. Every creation and every status change publishes a Kafka event on the `credit-events` topic. Endpoints: `POST /credits`, `GET /credits`, `GET /credits/{id}`, `GET /credits/customer/{customerId}`, `PUT /credits/{id}/approve`, `PUT /credits/{id}/reject`. Swagger UI: http://localhost:8087/swagger-ui/index.html. Through the gateway: http://localhost:8888/credit-service/credits.
+*Swagger du service crédit.*
 
-### Partie 2, Keycloak roles CLIENT, AGENT, ADMIN
+**Capture 21, Demande de crédit créée, en attente.** C'est une demande de crédit créée par client1 : 50000 sur 24 mois à 5.5 pour cent. Le statut est PENDING, en attente, et la mensualité calculée est 2204.78.
 
-The imported realm `ebank-realm` now contains the roles CLIENT, AGENT, ADMIN, plus USER kept from V2. Test users, password 1234: `client1` with CLIENT, `agent1` with AGENT, `admin1` with ADMIN, `user1` with USER and CLIENT. Sensitive endpoints are protected with OAuth2 and JWT, the gateway validates tokens, and credit approval requires AGENT or ADMIN with `@PreAuthorize`. The realm export is `keycloak/ebank-realm.json`, imported automatically by Docker Compose.
+![Demande de crédit créée, en attente](docs/screenshots/21-credit-created-pending.png)
 
-### Partie 3, observability
+*Demande de crédit créée, en attente.*
 
-Gateway, credit-service, ebank-service, customer-service, operation-service and analytics-service expose Spring Boot Actuator and Micrometer metrics at `/actuator/prometheus`. Prometheus runs on http://localhost:9090 with the scrape configuration in `observability/prometheus.yml`. Grafana runs on http://localhost:3000, admin and admin, with a provisioned Prometheus datasource and the E-Bank dashboard in `observability/grafana/dashboards/ebank-dashboard.json`: requests, errors, latency and JVM memory.
+**Capture 22, Demande approuvée par l'agent.** C'est la même demande après approbation par agent1. Le statut devient APPROVED. Un client ne peut pas approuver lui-même, il reçoit 403.
 
-### Partie 4, Spring Batch report
+![Demande approuvée par l'agent](docs/screenshots/22-credit-approved-agent.png)
 
-Inside credit-service, the Spring Batch job `creditReportJob` reads all credit requests and writes an aggregated report to `report/credit-report.csv`: total requests, requests by status, total amount and acceptance rate. The job is restartable and logs its execution. Run it with `POST /batch/credit-report` as AGENT or ADMIN, then read it with `GET /batch/credit-report`.
+*Demande approuvée par l'agent.*
 
-### Partie 5, analytics-service, port 8088
+**Capture 23, Rapport Spring Batch en CSV.** C'est le rapport produit par le job Spring Batch : nombre de demandes, statuts, montant total et taux d'acceptation, en format CSV.
 
-`analytics-service` consumes the Kafka topic `credit-events` with a dedicated consumer group and earliest offset reset, so it recovers after restart. It counts events by type, credit requests by status and creations by day, with consumption errors logged. Indicators are exposed at `GET /analytics/summary`, through the gateway at http://localhost:8888/analytics-service/analytics/summary.
+![Rapport Spring Batch en CSV](docs/screenshots/23-batch-report.png)
 
-### Partie 6, demonstration
+*Rapport Spring Batch en CSV.*
 
-A complete Postman collection is provided in `postman/ebank-suite-v3.postman_collection.json`: Keycloak token, accounts, credit creation, approval, batch run and report, analytics summary, debit operation. Demo scenario: start Docker Compose, start discovery, customer, ebank, operation, credit, analytics, gateway, then get a token as client1, create a credit request, approve it as agent1, run the batch, check Grafana, and read the analytics summary.
+**Capture 24, Analytics, les événements Kafka comptés.** C'est le résumé du service analytics. Il a consommé les événements Kafka CREDIT_CREATED et CREDIT_APPROVED et il les compte par type, statut et jour.
 
-### Partie 7, extension
+![Analytics, les événements Kafka comptés](docs/screenshots/24-analytics-summary.png)
 
-The chosen extension is the AI assistant from Partie 2 of the project: ebank-bot with Spring AI and MCP tools, reachable by REST, Telegram and Discord. Live test of the assistant through the gateway-free REST endpoint: the question about client 1 is answered by the model after it calls the MCP tools exposed by customer-service and ebank-service, so the answer comes from the real accounts and not from a hardcoded sentence.
+*Analytics, les événements Kafka comptés.*
 
-![E-Bank AI assistant answering through MCP tools](docs/screenshots/27-bot-chat-mcp.png)
+**Capture 25, Prometheus surveille les services.** C'est la page des cibles Prometheus. Chaque service expose ses métriques Actuator, et Prometheus les récupère toutes les 15 secondes. Toutes les cibles sont UP.
 
-*Chat IA de ebank-bot : question et réponse HTTP 200 construites à partir des vrais comptes via les outils MCP.*
+![Prometheus surveille les services](docs/screenshots/25-prometheus-targets.png)
 
-### V3 startup order
+*Prometheus surveille les services.*
 
-1. `docker compose up -d` for Keycloak 8080, Zookeeper 2181, Kafka 9092, Prometheus 9090 and Grafana 3000.
-2. discovery-service 8761, customer-service 8056, ebank-service 8053, operation-service 8086, credit-service 8087, analytics-service 8088, gateway-service 8888, ebank-bot 8058.
+**Capture 26, Grafana, les graphiques du projet.** C'est le dashboard Grafana E-Bank : requêtes par seconde, erreurs, mémoire JVM et latence. Il lit les données de Prometheus.
 
+![Grafana, les graphiques du projet](docs/screenshots/26-grafana-dashboard.png)
 
-### Short report: choices, difficulties, limits
+*Grafana, les graphiques du projet.*
 
-**Choices.** The V2 operation-service is kept and the V3 credit-service is added next to it, because account operations and credit requests are two different business domains. Credit approval rules are simple and documented in code: amount 1 to 500000, duration 6 to 84 months, rate 0 to 20 percent, monthly payment at most 40 percent of monthly income. Analytics is a separate Kafka consumer instead of queries inside credit-service, so indicators never slow down credit creation. The demonstration uses a complete Postman collection, which the statement allows instead of a frontend. The chosen extension is the AI assistant, ebank-bot with Spring AI and MCP.
+**Capture 27, Le chat IA après réparation des clés.** C'est le test final du bot, le 28 décembre 2026, avec les nouvelles clés. Question : combien de comptes a le client 1. Réponse : 5 comptes, 4 épargne et 1 courant, avec les vraies données via MCP.
 
-**Difficulties.** Two real incidents during the live test on 28 December 2026. First, the Keycloak container created for V2 ignored the realm reimport, so the new client1 and agent1 users did not exist and tokens failed with invalid_grant; recreating only the Keycloak container forced a fresh realm import. Second, the PC went to sleep for 19 minutes during the test and the in-memory H2 databases were destroyed, so ebank-service answered 500 with Table BANK_ACCOUNT not found; restarting the five data services recreated the schemas and reseeded the data. Both fixes touched no code.
+![Le chat IA après réparation des clés](docs/screenshots/27-bot-chat-mcp.png)
 
-**Limits.** H2 in-memory databases lose their data on restart or sleep, a real deployment would use PostgreSQL per service. Analytics counters live in memory and reset on restart, even though Kafka offset recovery replays from earliest. Structured logs with a correlation request id are not implemented. The bot needs its API keys in environment variables, so it was not part of the V3 live test run. Swagger, H2 console, health and MCP endpoints stay open for the classroom demo while business endpoints require a JWT.
+*Le chat IA après réparation des clés.*
 
-## Captures Suite V3 (testees en direct)
-
-All V3 captures are in [`docs/screenshots/`](docs/screenshots/), taken live during the full test run. Each one is explained, then shown.
-
-**18 — Eureka with the V3 services:** the registry lists all 7 services — CUSTOMER, EBANK, OPERATION, CREDIT, ANALYTICS, GATEWAY and DISCOVERY — every instance UP.
-
-![Eureka — 7 services V3 UP](docs/screenshots/18-eureka-v3-services.png)
-
-*Eureka registry after the V3 startup: 7 instances UP, including the new CREDIT-SERVICE and ANALYTICS-SERVICE.*
-
-**19 — Keycloak realm roles:** the `ebank-realm` roles page showing CLIENT, AGENT and ADMIN next to the USER role kept from V2.
-
-![Keycloak roles CLIENT, AGENT, ADMIN](docs/screenshots/19-keycloak-roles-client-agent-admin.png)
-
-*Realm roles in Keycloak: CLIENT, AGENT and ADMIN protect the V3 endpoints.*
-
-**20 — Swagger UI on credit-service (`:8087`):** generated API docs for the credit endpoints, including `PUT /credits/{id}/approve` and `PUT /credits/{id}/reject`.
-
-![Swagger credit-service](docs/screenshots/20-swagger-credit-service.png)
-
-*Swagger UI of credit-service with the approve and reject operations.*
-
-**21 — Credit created as PENDING:** `POST /credit-service/credits` with token `client1` answers HTTP 200 with `status: PENDING` and the calculated `monthlyPayment` of 2204.78 for 50000 over 24 months at 5.5 percent.
-
-![Credit created PENDING](docs/screenshots/21-credit-created-pending.png)
-
-*Credit request #1 created by client1: PENDING with the amortization monthly payment.*
-
-**22 — Credit approved by agent1:** `PUT /credit-service/credits/1/approve` with token `agent1` answers HTTP 200 with `status: APPROVED`; the same call with token `client1` was refused with HTTP 403.
-
-![Credit approved by agent1](docs/screenshots/22-credit-approved-agent.png)
-
-*Approval by agent1 changes the status to APPROVED, while client1 gets 403.*
-
-**23 — Spring Batch report:** `POST /batch/credit-report` runs the job (COMPLETED), then `GET /batch/credit-report` returns the CSV with total requests, statuses, total amount and acceptance rate.
-
-![Spring Batch credit report](docs/screenshots/23-batch-report.png)
-
-*CSV report produced by the Spring Batch job: 1 request, APPROVED, 50000, 100 percent acceptance.*
-
-**24 — Analytics summary:** `GET /analytics-service/analytics/summary` answers HTTP 200 with the Kafka events consumed — CREDIT_CREATED and CREDIT_APPROVED for the day, by status and by day.
-
-![Analytics summary](docs/screenshots/24-analytics-summary.png)
-
-*analytics-service aggregates the credit-events Kafka topic into the summary.*
-
-**25 — Prometheus targets:** the Prometheus target page shows every scrape endpoint health `up`, including the gateway on 8888, credit on 8087 and ebank on 8053.
-
-![Prometheus targets UP](docs/screenshots/25-prometheus-targets.png)
-
-*Prometheus scrapes all 6 Actuator endpoints, every target health UP.*
-
-**26 — Grafana dashboard E-Bank:** the provisioned dashboard on `:3000` with its four panels — HTTP requests per second, HTTP errors per second, JVM memory used and request latency average.
-
-![Grafana E-Bank dashboard](docs/screenshots/26-grafana-dashboard.png)
-
-*Grafana dashboard E-Bank Microservices: requests, errors, latency and memory.*
