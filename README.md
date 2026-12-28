@@ -276,7 +276,11 @@ A complete Postman collection is provided in `postman/ebank-suite-v3.postman_col
 
 ### Partie 7, extension
 
-The chosen extension is the AI assistant from Partie 2 of the project: ebank-bot with Spring AI and MCP tools, reachable by REST, Telegram and Discord.
+The chosen extension is the AI assistant from Partie 2 of the project: ebank-bot with Spring AI and MCP tools, reachable by REST, Telegram and Discord. Live test of the assistant through the gateway-free REST endpoint: the question about client 1 is answered by the model after it calls the MCP tools exposed by customer-service and ebank-service, so the answer comes from the real accounts and not from a hardcoded sentence.
+
+![E-Bank AI assistant answering through MCP tools](docs/screenshots/27-bot-chat-mcp.png)
+
+*Chat IA de ebank-bot : question et réponse HTTP 200 construites à partir des vrais comptes via les outils MCP.*
 
 ### V3 startup order
 
